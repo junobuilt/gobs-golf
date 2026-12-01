@@ -46,10 +46,10 @@ Consult these at the start of any session:
 modal on the desktop that freezes a mobile session. Use a plain text reply
 with the question instead. This is a standing rule: Claude Code never uses
 interactive desktop prompts while Jonathan may be on mobile — route every
-question to chat / the Dispatch reply path. (Reconfirmed 2026-08-03, S1.)
+question to the chat reply. (Reconfirmed 2026-08-03, S1; Dispatch wording
+removed 2026-12-01 — Dispatch is being retired.)
 
-**When relaying specs, ask all clarifying questions through the chat / Dispatch
-reply path. Never use `AskUserQuestion` or any interactive desktop prompt.**
+**When relaying specs, ask all clarifying questions in the chat reply. Never use `AskUserQuestion` or any interactive desktop prompt.**
 (Restated 2026-08-11, admin-clear-hole.)
 
 ### Deletion gate (iron-clad)
@@ -617,7 +617,7 @@ by the old null→0 coalesce.)
 
 Standing rule (restated): Claude Code never uses `AskUserQuestion` or any
 interactive desktop prompt — those block a mobile session and never reach
-Jonathan. Route every clarifying question to the chat / Dispatch reply path.
+Jonathan. Route every clarifying question to the chat reply.
 
 ---
 
