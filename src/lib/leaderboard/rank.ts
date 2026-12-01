@@ -6,7 +6,10 @@ import type { Format } from "@/lib/scoring/types";
 // share the same rank number; the rank position is then skipped (e.g. two
 // teams tied at rank 1 → next team is rank 3, not rank 2).
 
-export type TeamWithTotal<T> = T & { total: number };
+// `total` is null only for a NET team-card team whose handicap is missing
+// (team-card-tee-setup). Such a team can't be compared, so it sorts LAST
+// (deterministically, input order among themselves) and never ties a scored team.
+export type TeamWithTotal<T> = T & { total: number | null };
 export type RankedTeam<T> = TeamWithTotal<T> & { rank: number };
 
 const STABLEFORD_FORMATS: Format[] = [
@@ -41,9 +44,14 @@ export function rankTeams<T>(
   // index so the order is deterministic.
   const decorated = teams.map((team, idx) => ({ team, idx }));
   decorated.sort((a, b) => {
-    const diff = ascending
-      ? a.team.total - b.team.total
-      : b.team.total - a.team.total;
+    const at = a.team.total;
+    const bt = b.team.total;
+    // Missing-handicap (null) teams sort after every scored team.
+    if (at == null || bt == null) {
+      if (at == null && bt == null) return a.idx - b.idx;
+      return at == null ? 1 : -1;
+    }
+    const diff = ascending ? at - bt : bt - at;
     if (diff !== 0) return diff;
     return a.idx - b.idx;
   });
@@ -54,7 +62,8 @@ export function rankTeams<T>(
   for (let position = 0; position < decorated.length; position++) {
     const { team } = decorated[position];
     const prev = position > 0 ? decorated[position - 1].team : null;
-    const isTieWithPrev = prev !== null && prev.total === team.total;
+    // Two null (unranked) teams are not "tied" — they have no score to tie on.
+    const isTieWithPrev = prev !== null && team.total != null && prev.total === team.total;
     const rank = isTieWithPrev ? ranked[position - 1].rank : position + 1;
     ranked.push({ ...team, rank });
   }

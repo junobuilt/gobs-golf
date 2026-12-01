@@ -145,10 +145,12 @@ export function teamCardScalars(args: {
 }): {
   rawTeamScore: number;
   teamPar: number;
-  total: number;
+  // null together with teamHandicap/teamNet when any member CH is missing (no
+  // silent zero — callers must render "Missing handicap", never a net number).
+  total: number | null;
   thru: number;
-  teamHandicap: number;
-  teamNet: number;
+  teamHandicap: number | null;
+  teamNet: number | null;
   gridScores: (number | null)[];
   gridPar: number[];
 } {
@@ -168,9 +170,10 @@ export function teamCardScalars(args: {
   const teamHandicap = computeTeamHandicap(
     format,
     (teamPlayers as any[]).map((rp: any) => rp.course_handicap ?? null),
-  ) ?? 0;
-  const teamNet = rawTeamScore - teamHandicap;
-  const total = teamNet - teamPar; // signed NET delta vs par (lower = better)
+  );
+  const teamNet = teamHandicap == null ? null : rawTeamScore - teamHandicap;
+  // signed NET delta vs par (lower = better); null when the handicap is missing
+  const total = teamNet == null ? null : teamNet - teamPar;
   const thru = holesScoredForTeam(tsMap, teamNum);
 
   return { rawTeamScore, teamPar, total, thru, teamHandicap, teamNet, gridScores, gridPar };

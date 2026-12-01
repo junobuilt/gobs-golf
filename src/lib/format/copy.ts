@@ -71,6 +71,13 @@ export const FORMAT_LABELS: Record<Format, { title: string; oneLiner: string }> 
 // Stableford and best-N have intentionally different input semantics — the
 // helper does not compute deltas, it formats them. Callers decide which value
 // is meaningful for the format and pass it in.
+// team-card-tee-setup: the ONE label every surface shows for a NET team-card
+// team whose handicap can't be computed (a member has no course handicap). It
+// replaces the net number — never render a net total for such a team.
+export const MISSING_HANDICAP_LABEL = "Missing handicap";
+// Place label for that team: it is unranked, not "Nth of N".
+export const UNRANKED_PLACE_LABEL = "Unranked";
+
 export function formatTeamTotal(total: number, format: Format): string {
   const isStableford =
     format === "stableford_standard" ||

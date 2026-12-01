@@ -151,3 +151,36 @@ describe("holesCompleteForTeam", () => {
     expect(holesCompleteForTeam(scores, [101, 102])).toBe(1);
   });
 });
+
+// team-card-tee-setup: a null total = NET team-card team with a missing
+// handicap. It can't be compared → sorts after every scored team, never ties.
+describe("rankTeams — null (missing-handicap) totals", () => {
+  it("sorts null totals LAST, ahead-seeded (negative control), in input order", () => {
+    const ranked = rankTeams(
+      [
+        { id: "missingA", total: null },
+        { id: "b", total: 3 },
+        { id: "missingB", total: null },
+        { id: "a", total: -2 },
+      ],
+      "texas_scramble",
+    );
+    expect(ranked.map((t) => t.id)).toEqual(["a", "b", "missingA", "missingB"]);
+  });
+
+  it("two null teams are not 'tied' (each keeps its own position rank)", () => {
+    const ranked = rankTeams(
+      [{ id: "x", total: null }, { id: "y", total: null }],
+      "texas_scramble",
+    );
+    expect(ranked.map((t) => t.rank)).toEqual([1, 2]);
+  });
+
+  it("descending formats also put null last", () => {
+    const ranked = rankTeams(
+      [{ id: "n", total: null }, { id: "lo", total: 10 }, { id: "hi", total: 30 }],
+      "stableford_standard",
+    );
+    expect(ranked.map((t) => t.id)).toEqual(["hi", "lo", "n"]);
+  });
+});

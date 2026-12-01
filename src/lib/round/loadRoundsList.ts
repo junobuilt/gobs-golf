@@ -32,7 +32,7 @@ export type HistoryTeamLine = {
   rosterDisplay: string; // disambiguated short names, " · "-joined
   playerIds: number[]; // players.id on this team — drives the player filter
   rank: number;
-  total: number;
+  total: number | null; // null = team-card team with a missing handicap (unranked)
   totalLabel: string; // "−4" / "E" / "12 pts" — same as the detail headline
   placeLabel: string; // "6th of 8" / "T2 of 8"
 };
