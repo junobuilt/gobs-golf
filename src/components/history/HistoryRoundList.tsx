@@ -40,7 +40,9 @@ function formatRowDate(d: string): string {
   });
 }
 
-function scoreColor(total: number, format: Format): string {
+function scoreColor(total: number | null, format: Format): string {
+  // null = team-card team with a missing handicap ("Missing handicap" label).
+  if (total == null) return C.faint;
   if (isStablefordFormat(format)) return C.points;
   // Par Competition record: OPPOSITE sign convention to best-N — positive (up on
   // the course) is green, negative is red.
@@ -74,9 +76,9 @@ function TeamLineRow({ t, format }: { t: HistoryTeamLine; format: Format }) {
     }}>
       <span style={{
         width: 18, textAlign: "center", fontSize: 12, fontWeight: 800,
-        color: t.rank === 1 ? C.gold : C.faint,
+        color: t.rank === 1 && t.total != null ? C.gold : C.faint,
       }}>
-        {t.rank}
+        {t.total == null ? "—" : t.rank}
       </span>
       <span style={{
         flex: 1, minWidth: 0, fontSize: 13.5, color: C.ink,
@@ -210,9 +212,11 @@ function FilteredRow({ round, playerId }: { round: RoundListItem; playerId: numb
   // Bold the filtered player within the roster (names are in playerIds order).
   const names = team.rosterDisplay.split(" · ");
   const isStableford = isStablefordFormat(teamFormat);
-  const placeSuffix = team.rank === 1
-    ? `🥇 ${team.placeLabel} teams · won the round`
-    : `${team.placeLabel} teams`;
+  const placeSuffix = team.total == null
+    ? team.placeLabel // "Unranked" — no "of N teams" for a team with no score
+    : team.rank === 1
+      ? `🥇 ${team.placeLabel} teams · won the round`
+      : `${team.placeLabel} teams`;
 
   return (
     <Link

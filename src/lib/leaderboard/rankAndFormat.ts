@@ -10,7 +10,7 @@
 
 import type { Format } from "@/lib/scoring/types";
 import { rankTeams, type TeamWithTotal, type RankedTeam } from "./rank";
-import { formatTeamTotal } from "@/lib/format/copy";
+import { formatTeamTotal, MISSING_HANDICAP_LABEL, UNRANKED_PLACE_LABEL } from "@/lib/format/copy";
 
 export type RankedFormattedTeam<T> = RankedTeam<T> & {
   // Headline total string, IDENTICAL to the RoundResultsView headline:
@@ -53,7 +53,10 @@ export function rankAndFormatTeams<T>(
 
   return ranked.map(t => ({
     ...t,
-    totalLabel: formatTeamTotal(t.total, format),
-    placeLabel: formatPlace(t.rank, totalTeams, (rankCounts.get(t.rank) ?? 1) > 1),
+    // A null total = team-card team with a missing handicap: no net number, no place.
+    totalLabel: t.total == null ? MISSING_HANDICAP_LABEL : formatTeamTotal(t.total, format),
+    placeLabel: t.total == null
+      ? UNRANKED_PLACE_LABEL
+      : formatPlace(t.rank, totalTeams, (rankCounts.get(t.rank) ?? 1) > 1),
   }));
 }

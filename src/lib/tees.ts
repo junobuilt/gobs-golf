@@ -11,3 +11,13 @@
 // `player.preferred_tee_id ?? DEFAULT_TEE_ID` for any player whose
 // round_players.tee_id is still null.
 export const DEFAULT_TEE_ID = 4;
+
+// Tee button colors, keyed by `tees.color`. Shared by the individual scorecard's
+// Tee Selection screen and the team-card setup gate (moved here from
+// scorecard/page.tsx, unchanged, in team-card-tee-setup). A color with no entry
+// (e.g. "White/Yellow Combo") falls back to grey at the call site.
+export const TEE_COLORS: Record<string, { bg: string; text: string }> = {
+  Blue:   { bg: "#1e40af", text: "#ffffff" },
+  White:  { bg: "#f8fafc", text: "#000000" },
+  Yellow: { bg: "#facc15", text: "#000000" },
+};

@@ -20,6 +20,12 @@ import DangerModal from "@/app/admin/components/DangerModal";
 import FormatChip from "@/components/format/FormatChip";
 import PlayerHoleGrid from "@/components/scorecard/PlayerHoleGrid";
 import TeamHoleEntry from "@/components/scorecard/TeamHoleEntry";
+import TeamTeeSetupGate, {
+  needsTeamTeeSetup,
+  type GateMember,
+  type GateTee,
+} from "@/components/scorecard/TeamTeeSetupGate";
+import { MISSING_HANDICAP_LABEL } from "@/lib/format/copy";
 
 // Wave 1B — team-card scorecard surface (Shambles). The TEAM enters one score
 // per hole (count-1) or two summed balls (count-2). Separate surface from the
@@ -56,6 +62,10 @@ export default function TeamCardPage() {
   // This team's members' raw (full) course handicaps, for the team-handicap
   // deduction. Phase 1C — NET team-card formats.
   const [teamCourseHandicaps, setTeamCourseHandicaps] = useState<(number | null)[]>([]);
+  // team-card-tee-setup: the roster in setup-gate shape + every tee, so the
+  // card can show its own Tee Selection / START ROUND step.
+  const [members, setMembers] = useState<GateMember[]>([]);
+  const [allTees, setAllTees] = useState<GateTee[]>([]);
   const [holes, setHoles] = useState<HoleInfo[]>([]);
   // hole_number -> ball_index -> strokes
   const [balls, setBalls] = useState<Record<number, Record<number, number>>>({});
@@ -79,6 +89,21 @@ export default function TeamCardPage() {
   const teamHandicap = roundFormat
     ? computeTeamHandicap(roundFormat, teamCourseHandicaps)
     : null;
+  // No silent zero: any member without a course handicap → the team handicap
+  // is unknown ("Missing handicap"), never 0.
+  const missingHandicap = teamCourseHandicaps.some((ch) => ch == null);
+
+  // Representative tee for par/yardage. Par is consistent across tees (only
+  // yardage / stroke index differ), so any roster member's tee gives the right
+  // par for the team's gross hole total.
+  const loadHolesForTee = async (teeId: number) => {
+    const { data: h } = await supabase
+      .from("holes")
+      .select("hole_number, par, yardage, stroke_index")
+      .eq("tee_id", teeId)
+      .order("hole_number");
+    setHoles((h ?? []) as HoleInfo[]);
+  };
 
   useEffect(() => {
     const load = async () => {
@@ -130,34 +155,44 @@ export default function TeamCardPage() {
 
         const { data: rp } = await supabase
           .from("round_players")
-          .select("tee_id, course_handicap, players ( full_name, display_name )")
+          .select("id, player_id, tee_id, course_handicap, handicap_index_snapshot, players ( full_name, display_name, preferred_tee_id )")
           .eq("round_id", roundId)
           .eq("team_number", teamNum)
           .order("id");
-        const roster = (rp ?? []) as Array<{ tee_id: number | null; course_handicap: number | null; players: any }>;
-        setRosterDisplay(
-          roster
-            .map((r) => {
-              const p = Array.isArray(r.players) ? r.players[0] : r.players;
-              return p?.display_name || p?.full_name || "";
-            })
-            .filter(Boolean)
-            .join(", "),
-        );
-        setTeamCourseHandicaps(roster.map((r) => r.course_handicap ?? null));
+        const roster = (rp ?? []) as Array<{
+          id: number; player_id: number; tee_id: number | null; course_handicap: number | null;
+          handicap_index_snapshot: number | null; players: any;
+        }>;
+        const memberRows: GateMember[] = roster.map((r) => {
+          const p = Array.isArray(r.players) ? r.players[0] : r.players;
+          return {
+            rpId: r.id,
+            playerId: r.player_id,
+            name: p?.display_name || p?.full_name || "",
+            handicapIndex: r.handicap_index_snapshot != null ? Number(r.handicap_index_snapshot) : null,
+            teeId: r.tee_id ?? null,
+            preferredTeeId: p?.preferred_tee_id ?? null,
+            courseHandicap: r.course_handicap != null ? Number(r.course_handicap) : null,
+          };
+        });
+        setMembers(memberRows);
+        setRosterDisplay(memberRows.map((m) => m.name).filter(Boolean).join(", "));
+        setTeamCourseHandicaps(memberRows.map((m) => m.courseHandicap));
 
-        // Representative tee for par/yardage. Par is consistent across tees
-        // (only yardage / stroke index differ), so any roster member's tee
-        // gives the right par for the team's gross hole total.
-        const teeId = roster.find((r) => r.tee_id != null)?.tee_id ?? null;
-        if (teeId != null) {
-          const { data: h } = await supabase
-            .from("holes")
-            .select("hole_number, par, yardage, stroke_index")
-            .eq("tee_id", teeId)
-            .order("hole_number");
-          setHoles((h ?? []) as HoleInfo[]);
-        }
+        const { data: teesData } = await supabase
+          .from("tees")
+          .select("id, color, slope_rating, course_rating, par")
+          .order("sort_order");
+        setAllTees((teesData ?? []).map((t: any) => ({
+          id: t.id,
+          color: t.color,
+          slope_rating: Number(t.slope_rating),
+          course_rating: Number(t.course_rating),
+          par: Number(t.par),
+        })));
+
+        const teeId = memberRows.find((m) => m.teeId != null)?.teeId ?? null;
+        if (teeId != null) await loadHolesForTee(teeId);
 
         const rows: TeamScoreRow[] = await loadTeamScores(Number(roundId));
         const map: Record<number, Record<number, number>> = {};
@@ -316,6 +351,24 @@ export default function TeamCardPage() {
     );
   }
 
+  // team-card-tee-setup: Tee Selection / START ROUND before scoring, while any
+  // member is missing a tee or a course handicap (never on a finished round).
+  if (needsTeamTeeSetup(members, isRoundComplete)) {
+    return (
+      <TeamTeeSetupGate
+        teamLabel={`Team ${teamFilter}`}
+        members={members}
+        tees={allTees}
+        onStarted={(committed) => {
+          setMembers(committed);
+          setTeamCourseHandicaps(committed.map((m) => m.courseHandicap));
+          const teeId = committed[0]?.teeId;
+          if (teeId != null) void loadHolesForTee(teeId);
+        }}
+      />
+    );
+  }
+
   const holeInfo = holes.find((h) => h.hole_number === currentHole);
   const par = holeInfo?.par ?? 4;
   // Current hole's balls as a positional array (length ballCount) for the entry control.
@@ -341,9 +394,15 @@ export default function TeamCardPage() {
     .reduce((s, h) => s + h.par, 0);
   // Phase 1C: NET headline = net delta vs par, where net = gross − teamHandicap
   // (a single deduction off the team gross). Per-hole / grid stay GROSS.
-  const teamNet = grossTotal - (teamHandicap ?? 0);
-  const netDelta = teamNet - parScored;
-  const deltaLabel = thru === 0 ? "—" : netDelta === 0 ? "E" : netDelta > 0 ? `+${netDelta}` : `−${-netDelta}`;
+  // No silent zero: with no team handicap there is no net — show "—".
+  const teamNet = teamHandicap == null ? null : grossTotal - teamHandicap;
+  const netDelta = teamNet == null ? null : teamNet - parScored;
+  const deltaLabel = thru === 0 || netDelta == null
+    ? "—"
+    : netDelta === 0 ? "E" : netDelta > 0 ? `+${netDelta}` : `−${-netDelta}`;
+  // Header/caption handicap text. Missing CH → the shared label; an unsupported
+  // team size (Alt-Shot ≠ 2, already warned below) → "—".
+  const handicapText = missingHandicap ? MISSING_HANDICAP_LABEL : teamHandicap ?? "—";
 
   // Submission state for THIS team.
   const myTeamSubmitted = teamNumber != null && submittedTeams.includes(teamNumber);
@@ -353,7 +412,9 @@ export default function TeamCardPage() {
   const altShotBadSize = roundFormat === "alternate_shot" && teamSize !== 2;
   // Every hole must have a team score before this team can submit.
   const allHolesScored = thru === 18;
-  const canSubmit = allHolesScored && !altShotBadSize;
+  // Blocked while any member has no course handicap: submitting would rank and
+  // pay this team on gross (round 322).
+  const canSubmit = allHolesScored && !altShotBadSize && !missingHandicap;
 
   // 18-length arrays for the read-only hole-by-hole grid.
   const gridScores: (number | null)[] = Array.from({ length: 18 }, (_, i) =>
@@ -391,7 +452,7 @@ export default function TeamCardPage() {
             deduction off the team gross (the per-format weighting IS the
             allowance). Replaces the individual card's "Handicaps at N%" caption. */}
         <div style={{ fontSize: "0.75rem", fontWeight: 700, color: "#c2410c", letterSpacing: "0.02em", marginBottom: "8px" }}>
-          Net — team handicap {teamHandicap ?? "—"}
+          <span data-testid="team-handicap-header">Net — team handicap {handicapText}</span>
         </div>
         <div style={{ fontSize: "2.2rem", fontWeight: 900 }}>Hole {currentHole}</div>
         <p style={{ opacity: 0.5, fontSize: "0.75rem", fontWeight: "bold" }}>
@@ -437,7 +498,9 @@ export default function TeamCardPage() {
             fontSize: "0.72rem", fontWeight: 600, color: "#64748b",
           }}
         >
-          Gross {grossTotal} · HCP {teamHandicap ?? "—"} · Net {teamNet}
+          {teamNet == null
+            ? <>Gross {grossTotal} · {handicapText}</>
+            : <>Gross {grossTotal} · HCP {handicapText} · Net {teamNet}</>}
         </div>
       )}
 
@@ -550,7 +613,17 @@ export default function TeamCardPage() {
           >
             {submitting ? "Submitting…" : "Submit Final Scores"}
           </button>
-          {!canSubmit && !altShotBadSize && (
+          {missingHandicap && !altShotBadSize && (
+            <p
+              data-testid="submit-blocked-missing-handicap"
+              style={{ margin: "8px 0 0", textAlign: "center", fontSize: "0.9rem", fontWeight: 600, color: "#a32d2d" }}
+            >
+              Can&apos;t submit yet: {members.filter((m) => m.courseHandicap == null).map((m) => m.name).join(" and ")}{" "}
+              {members.filter((m) => m.courseHandicap == null).length === 1 ? "has" : "have"} no handicap,
+              so the team&apos;s net score can&apos;t be worked out. Reload this card to set tees and handicaps.
+            </p>
+          )}
+          {!canSubmit && !altShotBadSize && !missingHandicap && (
             <p style={{ margin: "8px 0 0", textAlign: "center", fontSize: "0.72rem", color: "#94a3b8" }}>
               Available once this team has a score on every hole.
             </p>

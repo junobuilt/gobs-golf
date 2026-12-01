@@ -37,16 +37,21 @@ function roundHalfUp(value: number): number {
   return Math.round(value);
 }
 
-// The team handicap for a NET team-card round, or null if the member count is
-// unsupported for the format. `memberCourseHandicaps` are the members' raw
-// (full, 100%) course handicaps; null entries (missing HI) coalesce to 0 — these
-// formats assume every player carries a CH and are never played short, so a 0 is
-// a defensive floor, not an expected input.
+// The team handicap for a NET team-card round, or null when it can't be
+// computed: an unsupported member count for the format, OR any member whose
+// course handicap is missing (no tee / no HI committed yet). `memberCourseHandicaps`
+// are the members' raw (full, 100%) course handicaps.
+//
+// NO SILENT ZERO (team-card-tee-setup, 2026-12): a missing CH used to coalesce to
+// 0, which scored a whole round on gross with no warning (round 322, 2026-09-30).
+// Null now propagates to every caller (team card header/Submit, results.ts,
+// payouts), each of which must handle it explicitly.
 export function computeTeamHandicap(
   format: Format,
   memberCourseHandicaps: ReadonlyArray<number | null>,
 ): number | null {
-  const chs = memberCourseHandicaps.map((ch) => ch ?? 0);
+  if (memberCourseHandicaps.some((ch) => ch == null)) return null;
+  const chs = memberCourseHandicaps as ReadonlyArray<number>;
 
   if (format === "alternate_shot") {
     if (chs.length !== 2) return null;

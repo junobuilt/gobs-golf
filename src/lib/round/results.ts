@@ -127,7 +127,10 @@ export type TeamRow = {
   name: string;
   rosterDisplay: string;
   // Best-N: team delta vs teamPar (signed). Stableford: absolute points.
-  total: number;
+  // null ONLY for a NET team-card team with a missing member course handicap
+  // (team-card-tee-setup): it is unranked and renders "Missing handicap" —
+  // never a net number. Individual formats always carry a number.
+  total: number | null;
   rawTeamScore: number;
   teamPar: number;
   thru: number;
@@ -156,8 +159,9 @@ export type TeamRow = {
   // teamHandicap (the absolute net stroke total). The ranked headline `total`
   // is the net delta vs par. Additive: existing consumers (incl. the payout
   // track, which reads `rank` + `players.length`) ignore both fields.
-  teamHandicap?: number;
-  teamNet?: number;
+  // null (not absent) when a member's course handicap is missing.
+  teamHandicap?: number | null;
+  teamNet?: number | null;
   // Per-team allowance override (additive — per the TeamRow frozen-contract
   // memo): `effectiveAllowance` is the % this team's nets/dots/PH were scored
   // under (its override if set, else the flight default); `allowanceOverridden`
@@ -874,7 +878,7 @@ export type TeamsOnlyTeamLine = {
   rosterDisplay: string; // disambiguated short names, " · "-joined
   playerIds: number[]; // players.id on this team — drives the player filter
   rank: number; // PER FLIGHT (same as loadRoundResults)
-  total: number;
+  total: number | null; // null = team-card team with a missing handicap (unranked)
   totalLabel: string; // "−4" / "E" / "12 pts" — identical to the detail headline
   placeLabel: string; // "6th of 8" / "T2 of 8"
 };
@@ -1029,7 +1033,7 @@ export async function loadRoundTeamsOnly(
   // Lite row: only `.total` (from the SSOT helper) + the list fields. Ranking
   // reads nothing else (rankTeams sorts by `.total`), so this ranks identically.
   type LiteRow = {
-    id: number; name: string; rosterDisplay: string; playerIds: number[]; total: number;
+    id: number; name: string; rosterDisplay: string; playerIds: number[]; total: number | null;
   };
 
   const sections: TeamsOnlyFlightSection[] = [];

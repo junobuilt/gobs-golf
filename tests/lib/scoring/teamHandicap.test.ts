@@ -33,9 +33,17 @@ describe("computeTeamHandicap — Texas Scramble", () => {
     expect(computeTeamHandicap("texas_scramble", [16, 4, 12, 8])).toBe(4);
   });
 
-  it("null member CH coalesces to 0 (lowest slot)", () => {
-    // [null, 20] → [0, 20] → 0.35*0 + 0.15*20 = 3 → 3
-    expect(computeTeamHandicap("texas_scramble", [null, 20])).toBe(3);
+  // team-card-tee-setup (2026-12): a missing member CH is NO LONGER a silent 0.
+  // The old behavior ([null, 20] → 3) scored round 322 on gross.
+  it("any null member CH → null (never a silent 0)", () => {
+    expect(computeTeamHandicap("texas_scramble", [null, 20])).toBeNull();
+    expect(computeTeamHandicap("texas_scramble", [9, null, 24])).toBeNull();
+    expect(computeTeamHandicap("texas_scramble", [null, null, null, null])).toBeNull();
+  });
+
+  it("negative control: the same 3-player fixture with every CH present → 6", () => {
+    // [9, 14, 24] asc → 0.2*9 + 0.15*14 + 0.1*24 = 1.8 + 2.1 + 2.4 = 6.3 → 6
+    expect(computeTeamHandicap("texas_scramble", [9, 14, 24])).toBe(6);
   });
 
   it("returns null for an unsupported team size", () => {
@@ -54,6 +62,12 @@ describe("computeTeamHandicap — Alternate Shot", () => {
     // [10, 15] → 25/2 = 12.5 → 13 (half-up, not 12)
     expect(computeTeamHandicap("alternate_shot", [10, 15])).toBe(13);
     expect(computeTeamHandicap("alternate_shot", [10, 15])).not.toBe(12);
+  });
+
+  it("any null member CH → null; negative control with both present → 15", () => {
+    expect(computeTeamHandicap("alternate_shot", [null, 20])).toBeNull();
+    expect(computeTeamHandicap("alternate_shot", [10, null])).toBeNull();
+    expect(computeTeamHandicap("alternate_shot", [10, 20])).toBe(15);
   });
 
   it("REJECTS 3+ players (and <2) → null", () => {

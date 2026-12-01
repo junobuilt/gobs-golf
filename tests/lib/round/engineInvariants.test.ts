@@ -50,13 +50,16 @@ describe("engine invariants (across all golden rounds)", () => {
         const data = await load(bundle);
         const stab = isStablefordFormat(data.format);
         const byRank = [...data.teams].sort((a, b) => a.rank - b.rank);
+        // No golden round is a team-card round, so every total is a number
+        // (null is reserved for a team-card team with a missing handicap).
+        byRank.forEach(t => expect(t.total).not.toBeNull());
         for (let i = 1; i < byRank.length; i++) {
           if (byRank[i].rank === byRank[i - 1].rank) {
             expect(byRank[i].total).toBe(byRank[i - 1].total); // tie ⇒ equal total
           } else if (stab) {
-            expect(byRank[i].total).toBeLessThanOrEqual(byRank[i - 1].total); // higher pts win
+            expect(byRank[i].total as number).toBeLessThanOrEqual(byRank[i - 1].total as number); // higher pts win
           } else {
-            expect(byRank[i].total).toBeGreaterThanOrEqual(byRank[i - 1].total); // lower delta wins
+            expect(byRank[i].total as number).toBeGreaterThanOrEqual(byRank[i - 1].total as number); // lower delta wins
           }
         }
       });

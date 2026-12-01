@@ -161,7 +161,7 @@ export default function RoundResultsView({ data }: { data: LoadedRoundResults })
       format={format}
       formatConfig={formatConfig}
       isComplete={data.isComplete}
-      isFirst={team.rank === 1}
+      isFirst={team.rank === 1 && team.total != null}
       isTeamExpanded={expandedTeams.has(team.id)}
       expandedPlayers={expandedPlayers}
       onToggleTeam={toggleTeam}
@@ -410,9 +410,12 @@ function TeamCard({
   const isParCompetition = format === "par_competition";
   // Par Competition's headline is a RECORD (opposite sign convention to best-N);
   // every other format keeps scoreColor (Stableford blue / best-N delta).
-  const totalColor = isParCompetition
-    ? recordColor(team.total)
-    : scoreColor(team.total, isStableford);
+  // team-card-tee-setup: a null total = missing handicap → muted, never scored.
+  const totalColor = team.total == null
+    ? C.textMuted
+    : isParCompetition
+      ? recordColor(team.total)
+      : scoreColor(team.total, isStableford);
   const { dropoutPairings, roundStartFills, unmatchedPlayers } = pairBlindDraws(team);
   // Map for quick lookup during PlayerSection rendering.
   const dropoutFillByRpId = new Map<number, BlindDrawFill>(
@@ -456,7 +459,7 @@ function TeamCard({
           fontFamily: "inherit",
         }}
       >
-        <RankBadge rank={team.rank} />
+        <RankBadge rank={team.total == null ? null : team.rank} />
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{
             fontSize: 16, fontWeight: 700, color: C.textPrimary,
@@ -517,10 +520,14 @@ function TeamCard({
           )}
         </div>
         <div style={{ textAlign: "right", flexShrink: 0, minWidth: 64 }}>
-          <div style={{
-            fontSize: 24, fontWeight: 700, lineHeight: 1,
-            color: totalColor,
-          }}>
+          <div
+            data-testid={team.total == null ? "team-missing-handicap" : undefined}
+            style={{
+              // "Missing handicap" is words, not a number — smaller so it fits.
+              fontSize: team.total == null ? 13 : 24, fontWeight: 700, lineHeight: 1.1,
+              color: totalColor,
+            }}
+          >
             {team.totalLabel}
           </div>
           {isParCompetition && (
@@ -948,18 +955,19 @@ function IndividualRankings({
   );
 }
 
-function RankBadge({ rank }: { rank: number }) {
+// rank null = unranked (team-card team with a missing handicap): grey "—".
+function RankBadge({ rank }: { rank: number | null }) {
   const isFirst = rank === 1;
   return (
     <div style={{
       width: 36, height: 36, borderRadius: "50%",
-      background: isFirst ? C.goldFirst : C.navy,
+      background: rank == null ? C.textMuted : isFirst ? C.goldFirst : C.navy,
       color: "white",
       display: "flex", alignItems: "center", justifyContent: "center",
       fontWeight: 700, fontSize: 17,
       flexShrink: 0,
     }}>
-      {rank}
+      {rank ?? "—"}
     </div>
   );
 }

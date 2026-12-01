@@ -599,6 +599,20 @@ course handicap + 40% of the higher**, rounded to a whole number
 path (the old half-of-combined convention was removed). Both the engine and
 every display/preview read this one function; never reimplement it.
 
+### Team-card tee + CH: shared tee-commit helper; team handicap is null, never 0
+
+Team-card formats (Texas Scramble / Alternate Shot) set tee + course handicap
+through the shared tee-commit helper (`commitPlayerTee`,
+`src/lib/round/commitPlayerTee.ts`) via the team-card setup gate
+(`TeamTeeSetupGate`) — the same helper the individual scorecard's START ROUND
+and I14 change-tee use; never compute a tee-commit CH anywhere else. **Team
+handicap is `null` (never 0) when any member CH is missing**:
+`computeTeamHandicap` returns null, `teamCardScalars` / `TeamRow.total` carry
+`number | null`, ranking sorts null last (unranked), every surface shows
+`MISSING_HANDICAP_LABEL` ("Missing handicap"), and payouts refuse to persist.
+(Added 2026-12-01, team-card-tee-setup — round 322 was silently scored on gross
+by the old null→0 coalesce.)
+
 ### CC routes ALL questions to chat (mobile)
 
 Standing rule (restated): Claude Code never uses `AskUserQuestion` or any

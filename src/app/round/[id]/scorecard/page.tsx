@@ -20,7 +20,8 @@ import { getPrimaryFlightForRound, getFlightForTeam, getFlightsForRound, getTeam
 import { setTeamAllowance } from "@/lib/flights/mutations";
 import { formatTeamTotal, FORMAT_LABELS } from "@/lib/format/copy";
 import { scorecardHref } from "@/lib/round/scorecardHref";
-import { DEFAULT_TEE_ID } from "@/lib/tees";
+import { DEFAULT_TEE_ID, TEE_COLORS } from "@/lib/tees";
+import { commitPlayerTee } from "@/lib/round/commitPlayerTee";
 import { getWriteQueue } from "@/lib/writeQueue";
 import { computeAndPersistRoundPayouts } from "@/lib/payouts/persistRoundPayouts";
 import PlayerHoleGrid from "@/components/scorecard/PlayerHoleGrid";
@@ -71,12 +72,6 @@ interface HoleInfo {
   yardage: number;
   stroke_index: number;
 }
-
-const TEE_COLORS: Record<string, { bg: string; text: string }> = {
-  Blue:   { bg: "#1e40af", text: "#ffffff" },
-  White:  { bg: "#f8fafc", text: "#000000" },
-  Yellow: { bg: "#facc15", text: "#000000" },
-};
 
 // F9 / B9 leg ranges for the team-net pill cumulative row.
 const F9_HOLES = [1, 2, 3, 4, 5, 6, 7, 8, 9];
@@ -654,13 +649,15 @@ export default function ScorecardPage() {
     if (!player || !tee) return;
 
     const hcIndex = player.handicap_index_snapshot ?? (tempHandicaps[rpId] !== undefined ? parseFloat(tempHandicaps[rpId]) : null);
-    const newCH = computeCourseHandicap(hcIndex, tee.slope_rating, tee.course_rating, tee.par);
+    // team-card-tee-setup: the shared tee-commit helper owns the CH calc + the
+    // tee_id/course_handicap write (also used by the team-card setup gate).
+    const { courseHandicap: newCH, saved } = commitPlayerTee({ rpId, tee, handicapIndex: hcIndex });
 
     setRoundPlayers(current =>
       current.map(p => p.id === rpId ? { ...p, tee_id: teeId, course_handicap: newCH } : p)
     );
 
-    await supabase.from("round_players").update({ tee_id: teeId, course_handicap: newCH }).eq("id", rpId);
+    await saved;
 
     if (!holesByTee[teeId]) {
       const { data: h } = await supabase

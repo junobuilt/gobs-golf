@@ -70,6 +70,20 @@ export async function computeAndPersistRoundPayouts(
   }
   const { flightSections } = loaded.data;
 
+  // team-card-tee-setup: a NET team-card team with a missing member course
+  // handicap has NO total (null) — it can't be ranked, so the round can't be
+  // paid. Refuse BEFORE any engine run / write rather than pay a partial or
+  // gross-scored ranking (what silently happened to round 322). The team card's
+  // Submit is blocked in this state, so this is a defensive backstop; once the
+  // CH is fixed, re-running this persists normally (idempotent RPC).
+  const missing = flightSections.flatMap(s => s.teams).filter(t => t.total == null);
+  if (missing.length > 0) {
+    return {
+      status: "skipped",
+      reason: `missing_team_handicap_teams_${missing.map(t => t.id).join("_")}`,
+    };
+  }
+
   // Buy-in from league_settings (the app's existing `?? "10"` fallback). HIO and
   // BFB per-player contributions are fixed regardless of buy-in (§2). Read once;
   // every flight's pot uses the same per-player figure.
@@ -127,7 +141,8 @@ export async function computeAndPersistRoundPayouts(
       : "best_n";
     const team_finishes: TeamFinish[] = teams.map((t) => ({
       team_number: t.id,
-      net_score: t.total,
+      // Non-null: teams with a missing handicap returned "skipped" above.
+      net_score: t.total as number,
       scoring_basis: scoringBasis,
     }));
 

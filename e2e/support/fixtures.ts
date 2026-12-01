@@ -255,6 +255,51 @@ export function seedScrambleRound(opts: {
 }
 
 /**
+ * team-card-tee-setup — a live Texas Scramble round whose Team 1 opened the team
+ * card directly: NO tee and NO course handicap on any member (the round 399 /
+ * 322 prod shape). Three players so the team handicap is a non-trivial weighted
+ * value. Tee 1 "White" is slope 113 / rating 72 / par 72, so CH = round(HI):
+ *   HIs 9 / 14 / 24 → CHs 9 / 14 / 24 → Scramble 3p asc 0.2*9 + 0.15*14 + 0.1*24
+ *   = 6.3 → team handicap 6.
+ * Tee 2 "Blue" exists so the picker shows a real choice. Hole 1 is a PAR 5 so
+ * the header proves real par loaded (the pre-fix card showed "PAR ?").
+ * `missingHiForCarl` nulls Carl's HI snapshot to drive the temp-HI path.
+ * `isComplete` = a finished round still missing CHs (the round 322 shape).
+ */
+export function seedScrambleSetupRound(opts: { roundId: number; missingHiForCarl?: boolean; isComplete?: boolean }): SeedData {
+  const today = todayLocal();
+  const holes = flatPar4HolesForTee(7600, 1).map((h) => (h.hole_number === 1 ? { ...h, par: 5 } : h));
+  return {
+    players: ALL_PLAYERS,
+    seasons: [SEASON],
+    league_settings: [{ key: "buy_in_amount", value: "10" }],
+    tees: [
+      { id: 1, color: "White", slope_rating: 113, course_rating: 72, par: 72, sort_order: 1 },
+      { id: 2, color: "Blue", slope_rating: 130, course_rating: 74, par: 72, sort_order: 0 },
+    ],
+    holes: [...holes, ...flatPar4HolesForTee(7700, 2)],
+    rounds: [
+      {
+        id: opts.roundId,
+        played_on: today,
+        is_complete: !!opts.isComplete,
+        season_id: SEASON.id,
+        format: "texas_scramble",
+        format_config: { basis: "net", scoring_basis: "net", override_holes: [], submitted_teams: [] },
+        format_locked_at: null,
+      },
+    ],
+    round_players: [
+      { id: 8601, round_id: opts.roundId, player_id: PLAYERS.adam.id, team_number: 1, tee_id: null, course_handicap: null, handicap_index_snapshot: 9 },
+      { id: 8602, round_id: opts.roundId, player_id: PLAYERS.betty.id, team_number: 1, tee_id: null, course_handicap: null, handicap_index_snapshot: 14 },
+      { id: 8603, round_id: opts.roundId, player_id: PLAYERS.carl.id, team_number: 1, tee_id: null, course_handicap: null, handicap_index_snapshot: opts.missingHiForCarl ? null : 24 },
+    ],
+    team_scores: [],
+    scores: [],
+  };
+}
+
+/**
  * Phase 1C — an Alternate Shot round whose Team 1 has THREE players (invalid:
  * Alt-Shot is 2-person only). Drives the team-card surface's exactly-2 finalize
  * guard (warning banner + blocked Submit).
